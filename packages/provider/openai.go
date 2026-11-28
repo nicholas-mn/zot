@@ -812,6 +812,9 @@ func (c *openaiClient) runStream(ctx context.Context, resp *http.Response, req R
 					Delta struct {
 						Content          string `json:"content"`
 						ReasoningContent string `json:"reasoning_content"`
+						// OpenRouter streams readable reasoning as "reasoning"
+						// (mirrored in "reasoning_details") instead.
+						Reasoning string `json:"reasoning"`
 						ToolCalls        []struct {
 							Index     int             `json:"index"`
 							ID        string          `json:"id"`
@@ -864,9 +867,13 @@ func (c *openaiClient) runStream(ctx context.Context, resp *http.Response, req R
 				}
 			}
 			for _, ch := range chunk.Choices {
-				if ch.Delta.ReasoningContent != "" {
-					reasoningBuf.WriteString(ch.Delta.ReasoningContent)
-					out <- EventReasoningDelta{Delta: ch.Delta.ReasoningContent}
+				reasoningDelta := ch.Delta.ReasoningContent
+				if reasoningDelta == "" {
+					reasoningDelta = ch.Delta.Reasoning
+				}
+				if reasoningDelta != "" {
+					reasoningBuf.WriteString(reasoningDelta)
+					out <- EventReasoningDelta{Delta: reasoningDelta}
 				}
 				if ch.Delta.Content != "" {
 					appendText(ch.Delta.Content)

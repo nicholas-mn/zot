@@ -27,6 +27,13 @@ func TestReadableReasoningStreamsBeforeCompletion(t *testing.T) {
 			suffix: "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"second\",\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
 		},
 		{
+			name:   "openrouter reasoning field",
+			client: func(url string) Client { return NewOpenRouter("test", url) },
+			model:  "deepseek/deepseek-v4.1-flash-1017",
+			prefix: "data: {\"choices\":[{\"delta\":{\"reasoning\":\"first \"}}]}\n\n",
+			suffix: "data: {\"choices\":[{\"delta\":{\"reasoning\":\"second\",\"content\":\"answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+		},
+		{
 			name:   "anthropic",
 			client: func(url string) Client { return NewAnthropic("test", url) },
 			model:  "claude-fable-5-1",
