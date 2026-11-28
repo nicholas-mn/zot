@@ -426,7 +426,8 @@ func (f *Swarm) Resume(ctx context.Context, id string) (*Agent, error) {
 			return nil, err
 		}
 	}
-	a.ctx, a.cancel = context.WithCancel(ctx)
+	// Resumed agents outlive their caller too; see SpawnReq.
+	a.ctx, a.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	a.runner = f.cfg.NewRunner(a)
 
 	f.mu.Lock()

@@ -62,6 +62,67 @@ func TestSpawnRunsAndCompletes(t *testing.T) {
 	}
 }
 
+func TestSpawnOutlivesCallerContext(t *testing.T) {
+	started := make(chan struct{}, 1)
+	f := newTestSwarm(t, func(a *Agent) Runner {
+		return RunnerFunc(func(ctx context.Context, sink Sink) error {
+			started <- struct{}{}
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	a, err := f.Spawn(ctx, "outlive the caller")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	cancel()
+	if err := a.ctx.Err(); err != nil {
+		t.Fatalf("agent context cancelled with caller: %v", err)
+	}
+	if err := f.Stop(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.Wait()
+}
+
+func TestResumeOutlivesCallerContext(t *testing.T) {
+	var mu sync.Mutex
+	runs := 0
+	f := newTestSwarm(t, func(a *Agent) Runner {
+		mu.Lock()
+		runs++
+		first := runs == 1
+		mu.Unlock()
+		if first {
+			return RunnerFunc(func(context.Context, Sink) error { return nil })
+		}
+		return RunnerFunc(func(ctx context.Context, sink Sink) error {
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	})
+	a, err := f.Spawn(context.Background(), "resume me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Wait()
+	ctx, cancel := context.WithCancel(context.Background())
+	resumed, err := f.Resume(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := resumed.ctx.Err(); err != nil {
+		t.Fatalf("resumed agent context cancelled with caller: %v", err)
+	}
+	if err := f.Stop(resumed.ID); err != nil {
+		t.Fatal(err)
+	}
+	resumed.Wait()
+}
+
 // TestSpawnAgentSharesRepoRoot verifies the only-mode-we-support:
 // every spawned agent points its cwd at the parent zot's RepoRoot.
 func TestSpawnAgentSharesRepoRoot(t *testing.T) {

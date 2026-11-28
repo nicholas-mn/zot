@@ -280,7 +280,10 @@ func (f *Swarm) SpawnReq(ctx context.Context, req SpawnRequest) (*Agent, error) 
 		activity:     "queued",
 		done:         make(chan struct{}),
 	}
-	a.ctx, a.cancel = context.WithCancel(ctx)
+	// The agent outlives its caller. Codemode cancels its tool contexts when
+	// the script returns, and a tool call may time out, but teardown belongs
+	// to Swarm.Stop / Swarm.Shutdown.
+	a.ctx, a.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	a.runner = f.cfg.NewRunner(a)
 
 	f.mu.Lock()
