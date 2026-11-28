@@ -589,6 +589,7 @@ Slash command names are case-insensitive in the TUI and messaging backends; argu
 | `/jail` | Confine tools to the current directory. |
 | `/unjail` | Allow tools to touch paths outside again. |
 | `/mcp [add\|reload\|help]` | Open the MCP server manager (list, add, sign in, enable or disable, exposure, tools, reconnect, remove, each with a one-key shortcut). `add` opens the add wizard directly, `reload` reconnects all servers without restarting extensions, `help` prints text status. `reconnect`, `login`, and `logout` with a server name work in every mode. |
+| `/reload` | Re-read `config.json` and hot-reload all extensions, without leaving the session: keymap, theme, skills, AGENTS.md and extension tools are picked up. |
 | `/reload-ext` | Hot-reload all extensions (re-read manifests, respawn subprocesses, rebuild tool registry). |
 | `/telegram` | Connect, disconnect, or show status of the Telegram bridge (takes `connect` / `disconnect` / `status` as an optional argument; opens a picker without one). When connected, DMs from the paired user become prompts in the running session and the assistant's replies are mirrored back to Telegram. Alias: `/tg`. |
 | `/settings` | Change persistent settings, including inline images, auto-swarm, and the auto-compact threshold. Changes take effect immediately and are saved to `$ZOT_HOME/config.json`. The main settings footer shows the running zot version when there is room. |
@@ -1508,7 +1509,7 @@ You can keep typing while the agent is working. Pressing `enter` during a turn q
 
 To recover the most recently queued message back into the editor (to tweak it before it runs), press `Option+↑`. In VS Code's integrated terminal that chord doesn't survive xterm.js's macOS key handling — use `Option+Shift+↑` there. zot's hint line under the sliding-in queue adapts automatically based on `$TERM_PROGRAM`.
 
-Slash commands also work while the agent is busy. Non-destructive ones (`/help`, `/jump`, `/btw`, `/sessions`, `/skills`, `/reasoning`, `/settings`, `/jail`, `/unjail`, `/exit`) take effect immediately. Destructive ones (`/new`, `/clear`, `/compact`, `/login`, `/logout`, `/model`, `/mcp reload`, `/reload-ext`) cancel the active turn first and then run.
+Slash commands also work while the agent is busy. Non-destructive ones (`/help`, `/jump`, `/btw`, `/sessions`, `/skills`, `/reasoning`, `/settings`, `/jail`, `/unjail`, `/exit`) take effect immediately. Destructive ones (`/new`, `/clear`, `/compact`, `/login`, `/logout`, `/model`, `/mcp reload`, `/reload`, `/reload-ext`) cancel the active turn first and then run.
 
 
 ## Keys (interactive mode)

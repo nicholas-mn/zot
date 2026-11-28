@@ -29,7 +29,7 @@ type slashCommand struct {
 // the streaming response without trouble.
 func slashCancelsTurn(head string) bool {
 	switch strings.ToLower(head) {
-	case "/new", "/clear", "/compact", "/logout", "/login", "/model", "/llama", "/reload-ext", "/cd":
+	case "/new", "/clear", "/compact", "/logout", "/login", "/model", "/llama", "/reload", "/reload-ext", "/cd":
 		return true
 	}
 	return false
@@ -55,6 +55,7 @@ var slashCatalog = []slashCommand{
 	{Name: "/unjail", Desc: "allow tools to touch paths outside this directory"},
 	{Name: "/skills", Desc: "list discovered skills (SKILL.md files)"},
 	{Name: "/swarm", Desc: "supervise background agents that share this working directory"},
+	{Name: "/reload", Desc: "re-read config.json and reload all extensions"},
 	{Name: "/reload-ext", Desc: "hot-reload all extensions (re-read manifests and respawn)"},
 	{Name: "/telegram", Desc: "connect, disconnect, or show status of the telegram bridge"},
 	{Name: "/settings", Desc: "open settings"},

@@ -783,6 +783,16 @@ func reloadResourcesAfterStartupPre(ctx context.Context, args Args, extMgr *exte
 	refreshAgentToolsAndPrompt(args, sharedSandbox, adapter, ag, nil)
 }
 
+// reloadSettings re-reads config.json for /reload so edits to the keymap or
+// theme apply without restarting zot.
+func reloadSettings() (modes.ReloadedSettings, error) {
+	cfg, err := LoadConfig()
+	if err != nil {
+		return modes.ReloadedSettings{}, err
+	}
+	return modes.ReloadedSettings{Keymap: cfg.Keymap, Theme: cfg.Theme}, nil
+}
+
 // ---- interactive mode: opens the TUI even without credentials ----
 
 func runInteractive(ctx context.Context, args Args, version string) error {
@@ -1573,6 +1583,7 @@ func runInteractive(ctx context.Context, args Args, version string) error {
 		FlatTools:                     initialCfg.FlatToolRender(),
 		CompactUser:                   initialCfg.CompactUserInput(),
 		ExtensionThemes:               extMgr.ThemeOptions,
+		ReloadSettings:                reloadSettings,
 		AutoSwarmSystemAddendum:       AutoSwarmSystemAddendum,
 		SettingsStore:                 configSettingsStore{},
 		Model:                         r.Model,

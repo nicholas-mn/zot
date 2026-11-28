@@ -165,6 +165,10 @@ type InteractiveConfig struct {
 	// ExtensionThemes returns themes bundled with loaded extensions.
 	ExtensionThemes func() []tui.ThemeOption
 
+	// ReloadSettings, if non-nil, re-reads config.json. /reload applies the
+	// returned keymap and theme in place so edits land without a restart.
+	ReloadSettings func() (ReloadedSettings, error)
+
 	// AutoSwarmSystemAddendum is the system-prompt block that gets
 	// appended/stripped when the user toggles auto-swarm at runtime.
 	// Plumbed in from the cli so this package doesn't have to import
@@ -407,6 +411,12 @@ type ChangelogPayload struct {
 }
 
 type modelRefreshResult struct{ err error }
+
+// ReloadedSettings is the config.json state /reload applies in place.
+type ReloadedSettings struct {
+	Keymap keymapcfg.Map
+	Theme  string
+}
 
 // Interactive is the TUI chat loop.
 type chatCacheKey struct {
@@ -804,13 +814,7 @@ func NewInteractive(cfg InteractiveConfig) *Interactive {
 	i.modelDialog.catalog = cfg.ModelCatalog
 	i.rescueDialog.catalog = cfg.ModelCatalog
 	i.SetPinnedSkillsPending(cfg.PreloadPinnedSkills)
-	var keymapIssues []string
-	bindings := keymapcfg.Commands(cfg.Keymap)
-	for chord, binding := range cfg.KeyBindings {
-		bindings[chord] = binding
-	}
-	i.keymap, keymapIssues = compileKeyBindings(bindings)
-	i.reloadErrors = append(i.reloadErrors, keymapIssues...)
+	i.reloadErrors = append(i.reloadErrors, i.compileConfiguredKeymap()...)
 	i.fileSuggest.SetRecursive(cfg.RecursiveFileSuggest != nil && *cfg.RecursiveFileSuggest)
 	i.suggest.SetFuzzySkills(cfg.FuzzySkillSuggest != nil && *cfg.FuzzySkillSuggest)
 	i.suggest.SetSessionsEnabled(cfg.NewSession != nil)
@@ -5184,6 +5188,8 @@ func (i *Interactive) runSlash(ctx context.Context, cmd string) (done bool) {
 		i.mu.Unlock()
 	case "/reload-ext":
 		i.runReloadExt(ctx)
+	case "/reload":
+		i.runReload(ctx)
 	case "/telegram", "/tg":
 		if len(parts) >= 2 {
 			i.doTelegram(parts[1])
