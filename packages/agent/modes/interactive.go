@@ -3,6 +3,7 @@ package modes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -161,6 +162,10 @@ type InteractiveConfig struct {
 	// KeyBindings supports contextual actions as well as slash commands.
 	// Entries take precedence over legacy Keymap entries with the same name.
 	KeyBindings keymapcfg.Map
+
+	// ExternalEditor is the command launched by Ctrl+G in the main editor.
+	// Empty resolves $VISUAL, $EDITOR, then a platform default.
+	ExternalEditor string
 
 	// ExtensionThemes returns themes bundled with loaded extensions.
 	ExtensionThemes func() []tui.ThemeOption
@@ -414,8 +419,9 @@ type modelRefreshResult struct{ err error }
 
 // ReloadedSettings is the config.json state /reload applies in place.
 type ReloadedSettings struct {
-	Keymap keymapcfg.Map
-	Theme  string
+	Keymap         keymapcfg.Map
+	Theme          string
+	ExternalEditor string
 }
 
 // Interactive is the TUI chat loop.
@@ -480,6 +486,20 @@ type Interactive struct {
 	view *tui.View
 	ed   *tui.Editor
 	rend *tui.Renderer
+
+	// restoreTerm restores the pre-raw terminal state. Run installs it so
+	// Ctrl+G can hand the tty to an external editor and re-enter raw mode.
+	restoreTerm func() error
+
+	// inputPaused parks the key reader while an external editor owns the
+	// terminal; inputParked acknowledges that the reader is parked.
+	inputPaused       atomic.Bool
+	inputParked       chan struct{}
+	inputReaderActive atomic.Bool
+
+	// suspended is true while an external editor owns the terminal. redraw
+	// and resize handling skip painting so they do not overwrite it.
+	suspended bool
 
 	mu        sync.Mutex
 	agent     *core.Agent
@@ -781,6 +801,7 @@ func NewInteractive(cfg InteractiveConfig) *Interactive {
 		// of the UI.
 		ed:                tui.NewEditor(cfg.Theme.AccentBar(cfg.Theme.Accent)),
 		rend:              renderer,
+		inputParked:       make(chan struct{}, 1),
 		toolCalls:         map[string]*tui.ToolCallView{},
 		toolGate:          map[string]int{},
 		dirty:             make(chan struct{}, 8),
@@ -856,6 +877,7 @@ func (i *Interactive) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	i.restoreTerm = restore
 	defer restore()
 	defer func() {
 		if i.telegramBridge != nil {
@@ -898,6 +920,10 @@ func (i *Interactive) Run(ctx context.Context) error {
 	term.OnResize(func() {
 		c, r := term.Size()
 		i.mu.Lock()
+		if i.suspended {
+			i.mu.Unlock()
+			return
+		}
 		i.rend.Resize(c, r)
 		i.mu.Unlock()
 		// Force an immediate redraw on resize. The throttled invalidate
@@ -954,10 +980,36 @@ func (i *Interactive) Run(ctx context.Context) error {
 	// (no bracketed paste) can be drained in one main-loop pass
 	// instead of triggering a redraw per character.
 	keys := make(chan tui.Key, 256)
+	i.inputReaderActive.Store(true)
 	go func() {
-		reader := tui.NewReaderWithPeek(term.ReadByte, term.PeekByteTimeout)
+		defer i.inputReaderActive.Store(false)
+		// The source polls instead of blocking so Ctrl+G can park the
+		// reader while an external editor owns stdin.
+		src := func() (byte, error) {
+			for {
+				if i.inputPaused.Load() {
+					return 0, errInputPaused
+				}
+				b, ok, err := term.PeekByteTimeout(50 * time.Millisecond)
+				if err != nil {
+					return 0, err
+				}
+				if ok {
+					return b, nil
+				}
+			}
+		}
+		reader := tui.NewReaderWithPeek(src, term.PeekByteTimeout)
 		for {
 			k, err := reader.Read()
+			if errors.Is(err, errInputPaused) {
+				select {
+				case i.inputParked <- struct{}{}:
+				default:
+				}
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
 			if err != nil {
 				return
 			}
@@ -1443,6 +1495,9 @@ func (i *Interactive) scrollToBottom() {
 func (i *Interactive) redraw() {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if i.suspended {
+		return
+	}
 	i.syncProgramStatusLocked()
 	cols, rows := i.cfg.Terminal.Size()
 	i.reportExtPanelSizeLocked(cols, rows)
@@ -2745,6 +2800,14 @@ func (i *Interactive) handleKey(ctx context.Context, k tui.Key) (done bool) {
 		}
 	}
 
+	// Ctrl+G opens the prompt in an external editor. A keymap binding for
+	// the same chord takes precedence and was handled above.
+	if k.Kind == tui.KeyRune && k.Ctrl && !k.Alt && !k.Super && k.Rune == 'g' &&
+		!i.suggest.Active(i.ed.Value()) && !i.fileSuggest.Active(i.ed.Value()) && !i.pathSuggest.Active(i.ed.Value()) {
+		i.openExternalEditor()
+		return false
+	}
+
 	// Navigation actions only apply to popups, never main-editor text,
 	// prompt history, or chat scrolling.
 	if binding, ok := lookupKeyBinding(i.keymap, k); ok && binding.action != "" {
@@ -3128,6 +3191,71 @@ func (i *Interactive) handleKey(ctx context.Context, k tui.Key) (done bool) {
 		i.startTurnWithImages(ctx, text, images)
 	}
 	return false
+}
+
+// openExternalEditor hands the prompt to the user's editor on a temp file.
+// The TUI stops painting while the editor owns the terminal, then resumes
+// with the edited text. A failed or cancelled edit leaves the prompt as-is.
+func (i *Interactive) openExternalEditor() {
+	content := i.ed.SubmitValue()
+
+	i.mu.Lock()
+	i.suspended = true
+	i.mu.Unlock()
+
+	resume := i.pauseInput()
+	defer resume()
+
+	if i.restoreTerm != nil {
+		_ = i.restoreTerm()
+	}
+	term := i.cfg.Terminal
+	_, _ = term.Write([]byte(tui.SeqMouseOff + tui.SeqBracketedPasteOff + tui.SeqEnhancedKeyboardOff + tui.ResetCursorColor() + tui.ResetCursorShape() + tui.SeqShowCursor))
+
+	edited, err := editInExternalEditor(externalEditorCommand(i.cfg.ExternalEditor), content)
+
+	if restore, rerr := term.EnterRaw(); rerr == nil {
+		i.restoreTerm = restore
+	}
+	_, _ = term.Write([]byte(tui.SeqMouseOff + tui.SeqBracketedPasteOn + tui.SeqEnhancedKeyboardOn + tui.SeqResetScrollRegion + tui.SeqDeleteKittyImages))
+	i.rend.Clear()
+	i.applyInputCursorColor()
+
+	i.mu.Lock()
+	i.suspended = false
+	if err != nil {
+		i.statusErr = "external editor failed: " + err.Error() + "; prompt unchanged"
+		i.statusOK = ""
+	} else {
+		i.statusErr = ""
+		i.statusOK = ""
+	}
+	i.mu.Unlock()
+
+	if err == nil {
+		i.ed.SetValue(edited)
+	}
+	i.redraw()
+}
+
+// pauseInput parks the key reader so an external editor can read stdin.
+// The reader polls stdin in short slices, so the wait is brief. The returned
+// function resumes it.
+func (i *Interactive) pauseInput() func() {
+	i.inputPaused.Store(true)
+	if i.inputReaderActive.Load() {
+		select {
+		case <-i.inputParked:
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	return func() {
+		i.inputPaused.Store(false)
+		select {
+		case <-i.inputParked:
+		default:
+		}
+	}
 }
 
 func (i *Interactive) pasteClipboard() {

@@ -313,7 +313,7 @@ Interactive keybindings can be added to `$ZOT_HOME/config.json` under `keymap`. 
 {
   "keymap": {
     "ctrl+s": "/settings",
-    "ctrl+g": "/git-tools:status",
+    "ctrl+shift+g": "/git-tools:status",
     "alt+r": "/skill:code-review",
     "ctrl+n": { "action": "next", "context": "navigation" },
     "ctrl+p": { "action": "previous", "context": "navigation" }
@@ -353,6 +353,18 @@ not report Shift on Ctrl+letter chords. zot therefore lets a `ctrl+shift+<letter
 binding also fire on plain `ctrl+<letter>` unless a separate `ctrl+<letter>`
 binding exists. Chords the terminal emulator or multiplexer consumes itself
 (a tmux prefix, `cmd+k` clearing scrollback, tab switching) never reach zot.
+
+### External editor
+
+`ctrl+g` opens the current prompt in an external editor. The command is resolved in this order: `external_editor` in `config.json`, `$VISUAL`, `$EDITOR`, then `nano` (`notepad` on Windows). Arguments are split on whitespace, so `code --wait` works.
+
+```json
+{
+  "external_editor": "code --wait"
+}
+```
+
+The editor's saved text replaces the prompt when it exits with status 0. A launch failure or non-zero exit leaves the prompt unchanged and shows the error in the status line. zot restores the terminal while the editor runs and redraws the screen when it exits.
 
 ## Persistent instructions (AGENTS.md)
 
@@ -1527,6 +1539,7 @@ Slash commands also work while the agent is busy. Non-destructive ones (`/help`,
 | `ctrl+l` | Redraw the screen. |
 | `ctrl+v` | Paste clipboard text into the focused chat, side chat, dialog, filter, or credential input. In the main chat, image clipboard content is normalized to PNG and attached to the next prompt on macOS, Windows, Linux Wayland with `wl-paste`, and Linux X11 with `xclip`. Linux text paste also supports `xsel`; terminal-native bracketed text paste remains available without clipboard commands. |
 | `ctrl+o` | Expand or collapse long tool results (read, write, edit, bash, glob outputs over ~12 lines). |
+| `ctrl+g` | Open the current prompt in your external editor. The edited text replaces the prompt when the editor exits successfully; a failure leaves it unchanged. A `keymap` binding for `ctrl+g` takes precedence. |
 | `ctrl+1` ... `ctrl+9` | Switch to the model bound to that quick-model slot (configured in `/settings` -> model shortcuts). No-op while a turn is running. |
 | `@` | Open the file picker. Browse files and directories in the working directory. |
 

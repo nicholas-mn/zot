@@ -32,6 +32,7 @@ func (i *Interactive) runReload(ctx context.Context) {
 			i.mu.Lock()
 			i.cfg.Keymap = nil
 			i.cfg.KeyBindings = saved.Keymap
+			i.cfg.ExternalEditor = saved.ExternalEditor
 			i.reloadErrors = append(i.reloadErrors, i.compileConfiguredKeymap()...)
 			i.mu.Unlock()
 			// Re-reads the theme file, so theme edits land too.

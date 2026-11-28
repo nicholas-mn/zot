@@ -790,7 +790,7 @@ func reloadSettings() (modes.ReloadedSettings, error) {
 	if err != nil {
 		return modes.ReloadedSettings{}, err
 	}
-	return modes.ReloadedSettings{Keymap: cfg.Keymap, Theme: cfg.Theme}, nil
+	return modes.ReloadedSettings{Keymap: cfg.Keymap, Theme: cfg.Theme, ExternalEditor: cfg.ExternalEditor}, nil
 }
 
 // ---- interactive mode: opens the TUI even without credentials ----
@@ -1567,6 +1567,7 @@ func runInteractive(ctx context.Context, args Args, version string) error {
 		NoTools:                       args.NoTools,
 		QuickModelShortcuts:           quickModelShortcuts,
 		KeyBindings:                   initialCfg.Keymap,
+		ExternalEditor:                initialCfg.ExternalEditor,
 		RecursiveFileSuggest:          initialCfg.RecursiveFileSuggest,
 		FuzzySkillSuggest:             initialCfg.FuzzySkillSuggest,
 		RespectGitignore:              initialCfg.RespectGitignore,

@@ -71,6 +71,10 @@ type Config struct {
 	// Keymap maps terminal chords to slash commands or contextual actions.
 	Keymap keymap.Map `json:"keymap,omitempty"`
 
+	// ExternalEditor is the command Ctrl+G launches to edit the prompt.
+	// Empty falls back to VISUAL, EDITOR, then notepad (Windows) or nano.
+	ExternalEditor string `json:"external_editor,omitempty"`
+
 	// InlineImagesEnabled controls whether zot draws screenshots inline
 	// when the terminal supports an image protocol. nil/missing means
 	// auto (enabled when supported); false disables; true forces the
