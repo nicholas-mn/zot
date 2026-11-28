@@ -395,6 +395,8 @@ type HostInfo struct {
 	CWD             string
 	ExtensionDir    string
 	DataDir         string
+	// StateDir is zot's state directory ($ZOT_HOME). Empty on older hosts.
+	StateDir string
 }
 
 // New constructs an Extension with the given identifier. name should
@@ -757,6 +759,7 @@ func (e *Extension) Run() error {
 		CWD:             ack.CWD,
 		ExtensionDir:    ack.ExtensionDir,
 		DataDir:         ack.DataDir,
+		StateDir:        ack.StateDir,
 	}
 	e.mu.Lock()
 	onHello := e.onHello

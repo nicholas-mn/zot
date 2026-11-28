@@ -1,0 +1,8 @@
+{
+  "name": "codex-usage",
+  "version": "1.0.0",
+  "exec": "./codex-usage",
+  "language": "go",
+  "description": "shows the remaining ChatGPT/Codex subscription allowance (/usage, codex_usage)",
+  "enabled": true
+}

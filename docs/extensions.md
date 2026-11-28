@@ -824,7 +824,8 @@ Sent in response to `shutdown`. Extension should exit promptly after.
  "zot_version":"0.0.7","provider":"anthropic",
  "model":"claude-opus-4-7","cwd":"/Users/pat/Developer/zot",
  "extension_dir":"/Users/pat/Developer/zot/.zot/extensions/todos",
- "data_dir":"/Users/pat/Developer/zot/.zot/extensions/todos"}
+ "data_dir":"/Users/pat/Developer/zot/.zot/extensions/todos",
+ "state_dir":"/Users/pat/Library/Application Support/zot"}
 ```
 
 Sent immediately after `hello`. Wait for this frame before sending
@@ -836,7 +837,9 @@ process itself runs from the extension directory, so do not use
 `os.Getwd()` or `process.cwd()` when you need the project path.
 `extension_dir` / `data_dir` are where the extension should persist
 its own state (for example `todos.json`, cached metadata, or auth
-tokens scoped to that extension).
+tokens scoped to that extension). `state_dir` is zot's own state
+directory (`$ZOT_HOME`), for read-only access to host files such as
+`auth.json`. It is absent on older hosts; treat it as optional.
 
 #### `command_invoked`
 
@@ -1410,6 +1413,8 @@ See:
   interception (refuses dangerous bash patterns)
 - `examples/extensions/todo/` — interactive persistent panel + tool
 - `examples/extensions/scratchpad/` — source-run TypeScript commands + tool
+- `examples/extensions/codex-usage/` — Codex allowance command + tool
+  (reads zot's OAuth token; caches only quota windows)
 
 ### Hot reload
 

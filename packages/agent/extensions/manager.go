@@ -849,6 +849,7 @@ func (m *Manager) spawn(ctx context.Context, ext *Extension) error {
 		CWD:             m.cwd,
 		ExtensionDir:    ext.Dir,
 		DataDir:         ext.Dir,
+		StateDir:        m.zotHome,
 	})
 	if _, err := stdin.Write(ack); err != nil {
 		return fmt.Errorf("send hello_ack (stderr log: %s): %w", logPath, err)

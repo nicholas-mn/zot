@@ -189,6 +189,9 @@ type HelloAckFromHost struct {
 	CWD             string   `json:"cwd"`
 	ExtensionDir    string   `json:"extension_dir,omitempty"`
 	DataDir         string   `json:"data_dir,omitempty"`
+	// StateDir is zot's state directory ($ZOT_HOME), where auth.json and
+	// other host files live. Additive; older hosts omit it.
+	StateDir string `json:"state_dir,omitempty"`
 }
 
 type CommandInvokedFromHost struct {
