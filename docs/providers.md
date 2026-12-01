@@ -25,6 +25,8 @@ Use `/login` in interactive mode. Type in either provider picker to filter the l
 - `api key`: accepts a key directly in a masked terminal input, validates it where supported, and saves it in `$ZOT_HOME/auth.json`. No browser or local web server is required.
 - `subscription`: stores OAuth credentials for subscription-backed providers.
 
+If no agent is active and no provider, model, or connection override was specified, a successful `/login` to a custom provider starts an agent with that provider's default model. Logging in does not switch the model in an active session.
+
 Use `/logout` to choose stored credentials to remove, or `/logout <provider>` to remove a specific provider's credentials. This also works for custom providers removed from `models.json`. Use `/logout all` to remove all stored provider credentials, including custom providers.
 
 Some providers need more than a single pasted key. For those providers,
@@ -326,6 +328,10 @@ show instructions and should be configured with environment variables.
 | DeepSeek | `DEEPSEEK_API_KEY` | `deepseek` |
 | Moonshot AI | `MOONSHOT_API_KEY` | `moonshotai` |
 | Moonshot AI China | `MOONSHOT_API_KEY` | `moonshotai-cn` |
+| Qwen Token Plan Team | `QWEN_TOKEN_PLAN_TEAM_API_KEY` or `QWEN_TOKEN_PLAN_API_KEY` | `qwen-token-plan` |
+| Qwen Token Plan Team CN | `QWEN_TOKEN_PLAN_TEAM_CN_API_KEY` or `QWEN_TOKEN_PLAN_CN_API_KEY` | `qwen-token-plan-cn` |
+| Qwen Token Plan Individual | `QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY` or `QWEN_TOKEN_PLAN_API_KEY` | `qwen-token-plan-individual` |
+| Qwen Token Plan Individual CN | `QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY` or `QWEN_TOKEN_PLAN_CN_API_KEY` | `qwen-token-plan-individual-cn` |
 | Groq | `GROQ_API_KEY` | `groq` |
 | xAI | `XAI_API_KEY` | `xai` |
 | Cerebras | `CEREBRAS_API_KEY` | `cerebras` |
@@ -441,6 +447,16 @@ background refresh completes. If discovery fails, zot falls back to the seed
 models and conservative limits instead of retaining the previous key's live
 metadata. Create a key at https://yolo-auto.com and see
 https://yolo-auto.com/docs for the API reference.
+
+## QwenCloud Token Plan
+
+Select the Team or Individual entry for your region under `/login` → **API key**, or set the corresponding environment variable above and run zot with `--provider` and the provider ID. Plan-specific variables take precedence over the shared variable for that region.
+
+International entries use the Singapore gateway. CN entries use the China gateway. The built-in text model catalog is filtered by plan and defaults to `qwen3.8-flash`. No `models.json` entry is needed.
+
+Use a Token Plan key, not a pay-as-you-go `DASHSCOPE_API_KEY`. Login stores the key without probing. The first model request verifies access.
+
+If you pass `--base-url`, explicitly select the Qwen provider you intend to use. Zot will not automatically select a Qwen Token Plan provider for an overridden endpoint.
 
 ## OpenRouter
 

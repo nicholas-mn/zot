@@ -70,6 +70,7 @@ type Resolved struct {
 	// Bookkeeping for MergeExtensionTools. Captured at Resolve time
 	// so the system prompt can be rebuilt later without re-running
 	// resolve.
+	continuousCatalog     *continuousCatalog
 	credentialOptional    bool
 	openRouterServerTools bool
 	systemAppend          []string
@@ -197,6 +198,8 @@ func defaultModelForProvider(prov string) string {
 		return ""
 	case "moonshotai", "moonshotai-cn":
 		return "kimi-k2.6"
+	case provider.QwenTokenPlanID, provider.QwenTokenPlanCNID, provider.QwenTokenPlanIndividualID, provider.QwenTokenPlanIndividualCNID:
+		return provider.QwenTokenPlanDefaultModel
 	case "cerebras":
 		return "qwen-3-235b-a22b-instruct-2507"
 	case "groq":
@@ -263,7 +266,7 @@ func defaultModelForProvider(prov string) string {
 // preferred one has no credentials.
 var knownProviders = []string{
 	"anthropic", "openai", "openai-codex", "openai-responses", "kimi", "deepseek", "google", "ollama", provider.LlamaCPPProviderID, provider.LMStudioProviderID,
-	"moonshotai", "moonshotai-cn",
+	"moonshotai", "moonshotai-cn", provider.QwenTokenPlanID, provider.QwenTokenPlanCNID, provider.QwenTokenPlanIndividualID, provider.QwenTokenPlanIndividualCNID,
 	"cerebras", "groq", "xai", "together", "huggingface", "openrouter", "gondola", "yolo-auto", "cheaperinference", "opper", "runcrate", "cloudgpu", "uberllm",
 	"mistral", "zai",
 	"xiaomi", "xiaomi-token-plan-ams", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp",
@@ -373,6 +376,9 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 		return Resolved{}, err
 	}
 	if !isKnownProvider(provName) {
+		if args.skipModelDiscovery {
+			return Resolved{}, fmt.Errorf("unknown provider %q", provName)
+		}
 		// Unknown provider (maybe removed or renamed). Fall back to
 		// the first provider that has credentials, or anthropic.
 		// Custom providers (from models.json) are already accepted
@@ -414,7 +420,7 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 	if keylessCustom {
 		// Explicit keyless configuration takes precedence over CLI, env, and
 		// stored credentials. Never execute a stored API key command.
-	} else if args.inheritedCredential != "" {
+	} else if args.inheritedCredentialResolved || args.inheritedCredential != "" {
 		cred = args.inheritedCredential
 		method = args.inheritedAuthMethod
 		accountID = args.inheritedAccountID
@@ -467,6 +473,11 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 			if other == provName || other == "ollama" || other == provider.LlamaCPPProviderID || other == provider.LMStudioProviderID {
 				continue
 			}
+			// An endpoint override alone does not opt in to forwarding a Qwen key.
+			qwenKey, _ := provider.QwenTokenPlanEnvKeys(other)
+			if args.BaseURL != "" && qwenKey != "" {
+				continue
+			}
 			if !CredentialAvailable(other) {
 				continue
 			}
@@ -495,11 +506,11 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 			model = defaultModelForProvider(provName)
 		}
 	}
-	if provName == provider.LMStudioProviderID && LMStudioConfigured() {
+	if !args.skipModelDiscovery && provName == provider.LMStudioProviderID && LMStudioConfigured() {
 		// Restore transient metadata when resuming a local model after restart.
 		_ = RefreshLMStudioModels(ctx)
 	}
-	if isDiscoverableCustomProvider(provName) {
+	if !args.skipModelDiscovery && isDiscoverableCustomProvider(provName) {
 		if _, err := provider.FindModel(provName, model); err != nil {
 			// Same restore for discovery-enabled custom providers. Skipped
 			// when the model is already known to avoid a probe per launch.
@@ -600,6 +611,12 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 		// not define its own endpoint.
 		resolvedModel.BaseURL = cfg.BaseURL
 	}
+	if err != nil && args.skipModelDiscovery {
+		// Continuous startup discovers after resolving the connection. Keep
+		// explicit/saved IDs without repairing config or guessing capabilities.
+		resolvedModel = provider.Model{Provider: provName, ID: model, DisplayName: model}
+		err = nil
+	}
 	if err != nil {
 		// The model the user (or persisted config) asked for is no
 		// longer in the active catalogue — they probably removed it
@@ -672,7 +689,16 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 	if args.BaseURL == "" && provName == "ollama" {
 		args.BaseURL = "http://localhost:11434"
 	}
-	if args.BaseURL == "" && provName == provider.LMStudioProviderID {
+	if args.BaseURL == "" && args.skipModelDiscovery && (provName == provider.LMStudioProviderID || provName == provider.LlamaCPPProviderID) {
+		// Credential resolution above already executed any selected key command.
+		// Read only endpoint configuration rather than executing it again.
+		var endpointErr error
+		args.BaseURL, endpointErr = continuousLocalBaseURL(provName)
+		if endpointErr != nil {
+			return Resolved{}, endpointErr
+		}
+	}
+	if args.BaseURL == "" && !args.skipModelDiscovery && provName == provider.LMStudioProviderID {
 		root, _, configErr := resolveLMStudioConfig(ctx, apiKeyCommandExecute)
 		if configErr != nil {
 			return Resolved{}, configErr
@@ -681,7 +707,7 @@ func resolve(ctx context.Context, args Args, requireCred, inferenceOnly bool) (R
 			args.BaseURL = root + "/v1"
 		}
 	}
-	if args.BaseURL == "" && provName == provider.LlamaCPPProviderID {
+	if args.BaseURL == "" && !args.skipModelDiscovery && provName == provider.LlamaCPPProviderID {
 		managementURL, _, configErr := resolveLlamaCPPConfig(ctx, apiKeyCommandExecute)
 		if configErr != nil {
 			return Resolved{}, configErr
@@ -1033,6 +1059,8 @@ func (r Resolved) NewClient() provider.Client {
 		return wrap(provider.NewMoonshot(r.Credential, r.BaseURL))
 	case "moonshotai-cn":
 		return wrap(provider.NewMoonshotCN(r.Credential, r.BaseURL))
+	case provider.QwenTokenPlanID, provider.QwenTokenPlanCNID, provider.QwenTokenPlanIndividualID, provider.QwenTokenPlanIndividualCNID:
+		return wrap(provider.NewQwenTokenPlan(r.Provider, r.Credential, r.BaseURL))
 	case "deepseek":
 		return wrap(provider.NewDeepSeek(r.Credential, r.BaseURL))
 	case "openai":
@@ -1398,8 +1426,8 @@ func kimiCodeHeaders() map[string]string {
 	}
 }
 
-func envVarName(provider string) string {
-	switch provider {
+func envVarName(providerID string) string {
+	switch providerID {
 	case "openai", "openai-codex", "openai-responses":
 		return "OPENAI"
 	case "kimi":
@@ -1414,6 +1442,9 @@ func envVarName(provider string) string {
 		return "LLAMA"
 	case "moonshotai", "moonshotai-cn":
 		return "MOONSHOT"
+	case provider.QwenTokenPlanID, provider.QwenTokenPlanCNID, provider.QwenTokenPlanIndividualID, provider.QwenTokenPlanIndividualCNID:
+		key, _ := provider.QwenTokenPlanEnvKeys(providerID)
+		return strings.TrimSuffix(key, "_API_KEY")
 	case "groq":
 		return "GROQ"
 	case "xai":
