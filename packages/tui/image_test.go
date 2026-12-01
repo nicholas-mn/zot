@@ -120,6 +120,7 @@ func TestDetectImageProtocolPlaceholderAndIntermediaries(t *testing.T) {
 
 	t.Setenv("ZOT_INLINE_IMAGES", "")
 	t.Setenv("HERDR_ENV", "")
+	t.Setenv("HC_TERMINAL_ID", "")
 	t.Setenv("TERM_PROGRAM", "vscode")
 	t.Setenv("KITTY_WINDOW_ID", "1")
 	if got := DetectImageProtocol(); got != ImageProtocolNone {
@@ -127,18 +128,24 @@ func TestDetectImageProtocolPlaceholderAndIntermediaries(t *testing.T) {
 	}
 
 	// A real herdr-core pane sets TERM_PROGRAM=ghostty and HC_TERMINAL_ID,
-	// and never HERDR_ENV. It must not inherit ghostty's kitty graphics.
+	// and never HERDR_ENV. It paints kitty graphics through ghostty-vt, so
+	// it gets inline images even without the kitty env markers.
 	t.Setenv("TERM_PROGRAM", "ghostty")
 	t.Setenv("KITTY_WINDOW_ID", "")
 	t.Setenv("HC_TERMINAL_ID", "t10c")
-	if got := DetectImageProtocol(); got != ImageProtocolNone {
-		t.Fatalf("herdr auto protocol = %v, want none", got)
+	if got := DetectImageProtocol(); got != ImageProtocolKitty {
+		t.Fatalf("herdr auto protocol = %v, want kitty", got)
+	}
+
+	t.Setenv("TERM_PROGRAM", "")
+	if got := DetectImageProtocol(); got != ImageProtocolKitty {
+		t.Fatalf("herdr auto protocol without TERM_PROGRAM = %v, want kitty", got)
 	}
 
 	t.Setenv("HC_TERMINAL_ID", "")
 	t.Setenv("HERDR_ENV", "1")
-	if got := DetectImageProtocol(); got != ImageProtocolNone {
-		t.Fatalf("Herdr auto protocol = %v, want none", got)
+	if got := DetectImageProtocol(); got != ImageProtocolKitty {
+		t.Fatalf("Herdr auto protocol = %v, want kitty", got)
 	}
 
 	t.Setenv("HERDR_ENV", "")

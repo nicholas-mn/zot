@@ -1439,14 +1439,14 @@ Tool images (for example `read` on a PNG) also render inline. Automatic renderin
 
 | Value | Effect |
 |---|---|
-| unset (default) | Auto-detect based on `TERM_PROGRAM`; use the text placeholder inside VS Code and Herdr. |
+| unset (default) | Auto-detect based on `TERM_PROGRAM` and the Herdr handle; use the text placeholder inside VS Code. |
 | `iterm`, `iterm2` | Force the iTerm2 OSC 1337 protocol. |
 | `kitty` | Force the Kitty graphics protocol. |
 | `off`, `none` | Always use the text placeholder. |
 
-Herdr's Kitty graphics support is currently experimental, so zot does not enable inline images there automatically. After enabling `experimental.kitty_graphics` in Herdr, set `ZOT_INLINE_IMAGES=kitty` to opt in.
+Herdr panes get inline images automatically, which requires `experimental.kitty_graphics` enabled in Herdr. Set `ZOT_INLINE_IMAGES=off` to get the text placeholder instead.
 
-Frames containing images are full-repainted (no differential diff) to prevent stale image pixels from lingering through scroll. Each image is transmitted to the terminal once and re-placed by id on later frames, so a repaint costs a few dozen bytes instead of the whole payload. Set `ZOT_INLINE_IMAGES=off` for the text placeholder instead.
+Frames containing images are full-repainted (no differential diff) to prevent stale image pixels from lingering through scroll. Each image is transmitted to the terminal once and re-placed by id on later frames, so a repaint costs a few dozen bytes instead of the whole payload.
 
 ## Tool rendering
 

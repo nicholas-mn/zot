@@ -56,11 +56,17 @@ func detectImageProtocolAuto() ImageProtocol {
 	term := os.Getenv("TERM")
 	kittyWindow := os.Getenv("KITTY_WINDOW_ID")
 
-	// VS Code's integrated terminal and Herdr panes can inherit protocol
-	// indicators from their host terminal without reliably rendering the
-	// corresponding image escapes. Default to the text fallback in these
-	// intermediaries. Users can still force a protocol via ZOT_INLINE_IMAGES.
-	if strings.EqualFold(termProgram, "vscode") || inHerdrPane() {
+	// herdr panes advertise TERM_PROGRAM=ghostty and paint kitty graphics
+	// through ghostty-vt, but set neither KITTY_WINDOW_ID nor a kitty TERM.
+	if inHerdrPane() {
+		return ImageProtocolKitty
+	}
+
+	// VS Code's integrated terminal inherits protocol indicators from its
+	// host terminal without reliably rendering the corresponding image
+	// escapes. Default to the text fallback there. Users can still force a
+	// protocol via ZOT_INLINE_IMAGES.
+	if strings.EqualFold(termProgram, "vscode") {
 		return ImageProtocolNone
 	}
 
@@ -89,9 +95,9 @@ func detectImageProtocolAuto() ImageProtocol {
 }
 
 // inHerdrPane reports whether zot runs inside a herdr-core pane. herdr
-// advertises TERM_PROGRAM=ghostty to its panes but does not reliably paint
-// graphics escapes, so sniffing TERM_PROGRAM alone enables them wrongly.
-// HERDR_ENV is kept for hosts that set it instead of the HC_* handles.
+// advertises TERM_PROGRAM=ghostty to its panes without the kitty env markers,
+// so it needs its own detection. HERDR_ENV is kept for hosts that set it
+// instead of the HC_* handles.
 func inHerdrPane() bool {
 	return os.Getenv("HC_TERMINAL_ID") != "" || os.Getenv("HERDR_ENV") != ""
 }
