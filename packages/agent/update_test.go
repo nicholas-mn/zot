@@ -33,3 +33,32 @@ func TestBuildInfoDoesNotOfferPseudoVersionDowngrade(t *testing.T) {
 		t.Fatalf("buildInfo(%q, %q) offered a downgrade", current, info.Latest)
 	}
 }
+
+func TestIsSourceBuild(t *testing.T) {
+	cases := []struct {
+		version string
+		want    bool
+	}{
+		{"", true},
+		{"dev", true},
+		{"0.0.0", true},
+		{"0.4.92-0.20261201224106-762341ff80fc", true},
+		{"0.4.92-0.20261201224106-762341ff80fc (762341f, 2026-12-01)", true},
+		{"0.4.95", false},
+		{"0.4.95 (762341f, 2026-12-01)", false},
+	}
+	for _, tc := range cases {
+		if got := isSourceBuild(tc.version); got != tc.want {
+			t.Fatalf("isSourceBuild(%q) = %v, want %v", tc.version, got, tc.want)
+		}
+	}
+}
+
+// A source build must not reach the network or offer a release its commit
+// may already contain.
+func TestCheckForUpdateSkipsPseudoVersion(t *testing.T) {
+	info := CheckForUpdate(t.Context(), t.TempDir(), "0.4.92-0.20261201224106-762341ff80fc (762341f, 2026-12-01)")
+	if info.Available || info.Latest != "" {
+		t.Fatalf("CheckForUpdate offered %+v for a pseudo-version build", info)
+	}
+}

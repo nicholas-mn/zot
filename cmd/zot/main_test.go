@@ -31,6 +31,12 @@ func TestResolvedVersionFromBuildInfo(t *testing.T) {
 			want:          "0.0.0",
 		},
 		{
+			name:          "untagged commit build",
+			linkedVersion: "0.0.0",
+			moduleVersion: "v0.4.96-0.20261201224106-762341ff80fc+dirty",
+			want:          "0.0.0",
+		},
+		{
 			name:          "missing build info",
 			linkedVersion: "0.0.0",
 			want:          "0.0.0",

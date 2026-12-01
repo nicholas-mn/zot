@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 	"net/http"
 	"os"
@@ -54,8 +55,7 @@ type updateCache struct {
 // banner renderer skips the display when Available is false, so a
 // network failure silently no-ops; we never block startup on this.
 func CheckForUpdate(ctx context.Context, zotHome, currentVersion string) UpdateInfo {
-	// Dev builds ("0.0.0") never have an update to offer. Skip.
-	if currentVersion == "" || currentVersion == "dev" || currentVersion == "0.0.0" {
+	if isSourceBuild(currentVersion) {
 		return UpdateInfo{}
 	}
 
@@ -109,6 +109,18 @@ func CheckForUpdateAsync(zotHome, currentVersion string) <-chan UpdateInfo {
 		ch <- CheckForUpdate(ctx, zotHome, currentVersion)
 	}()
 	return ch
+}
+
+// isSourceBuild reports whether v names a build that cannot be compared
+// with a release: the 0.0.0/dev placeholders and Go pseudo-versions from
+// untagged commits (`go install ...@main` or `@<sha>`). A pseudo-version
+// always sorts below the next release, so it would advertise a release the
+// source may already contain.
+func isSourceBuild(v string) bool {
+	if v == "" || v == "dev" || v == "0.0.0" {
+		return true
+	}
+	return module.IsPseudoVersion(normalizedVersion(versionOnly(v)))
 }
 
 func buildInfo(current, latest, url string) UpdateInfo {

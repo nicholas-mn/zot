@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/patriceckhart/zot/packages/agent"
+	"golang.org/x/mod/module"
 )
 
 // Injected at build time via -ldflags "-X main.version=... -X main.commit=... -X main.date=...".
@@ -54,7 +55,7 @@ func resolvedVersionFromBuildInfo(linkedVersion string, info *debug.BuildInfo) s
 	if linkedVersion != "" && linkedVersion != "0.0.0" {
 		return linkedVersion
 	}
-	if info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" {
+	if info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" || module.IsPseudoVersion(info.Main.Version) {
 		return linkedVersion
 	}
 	return strings.TrimPrefix(info.Main.Version, "v")
