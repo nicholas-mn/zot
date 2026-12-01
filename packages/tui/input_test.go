@@ -1,6 +1,9 @@
 package tui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestReaderParsesCSIUShiftEnter(t *testing.T) {
 	k := readKey(t, "\x1b[13;2u")
@@ -200,4 +203,24 @@ func readKey(t *testing.T, seq string) Key {
 		t.Fatalf("Read(%q): %v", seq, err)
 	}
 	return k
+}
+
+// Kitty graphics replies arrive as APC sequences. They must be swallowed, not
+// inserted into the editor as text (the "…;_Gi=42;OK" symptom).
+func TestReaderSwallowsKittyGraphicsReply(t *testing.T) {
+	for _, reply := range []string{
+		"\x1b_Gi=1451044974;OK\x1b\\",
+		"\x1b_Gi=1451044974,p=2;ENOENT: no such image\x1b\\",
+	} {
+		input := strings.NewReader(reply + "hi")
+		r := NewReader(func() (byte, error) { return input.ReadByte() })
+		key, err := r.Read()
+		if err != nil || key.Kind != KeyUnknown {
+			t.Fatalf("reply %q = %#v, %v", reply, key, err)
+		}
+		key, err = r.Read()
+		if err != nil || key.Kind != KeyRune || key.Rune != 'h' {
+			t.Fatalf("key after %q = %#v, %v", reply, key, err)
+		}
+	}
 }

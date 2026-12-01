@@ -115,3 +115,22 @@ func TestDrawLogImagePreviewRepaintAndRemoval(t *testing.T) {
 		t.Fatal("removed preview must delete stale graphics")
 	}
 }
+
+// A repaint must re-place the image, not retransmit it: the terminal answers
+// every transmission with an APC "OK" that pollutes input.
+func TestImagePreviewReusesTransmission(t *testing.T) {
+	v := View{Theme: Dark, ImageProto: ImageProtocolKitty}
+	b := provider.ImageBlock{MimeType: "image/png", Data: testPNG(t, 40, 40)}
+
+	first := strings.Join(v.RenderImagePreview(b, 30, 6), "\n")
+	second := strings.Join(v.RenderImagePreview(b, 30, 6), "\n")
+	if !strings.Contains(first, "a=T") {
+		t.Fatalf("first render did not transmit: %q", first)
+	}
+	if !strings.Contains(second, "a=p") || strings.Contains(second, "a=T") {
+		t.Fatalf("second render retransmitted the payload: %q", second)
+	}
+	if len(second) >= len(first)/2 {
+		t.Fatalf("second render is %d bytes, want a placement-sized line", len(second))
+	}
+}

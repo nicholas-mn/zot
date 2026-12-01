@@ -361,7 +361,10 @@ func (r *Renderer) Draw(lines []string, cursorRow, cursorCol int) {
 			// Delete previously placed kitty images once per frame,
 			// before rewriting all rows. Doing this inside each image
 			// escape makes only the last image in the frame survive.
-			w.WriteString("\x1b_Ga=d\x1b\\")
+			// d=a drops the placements but keeps the uploaded image data,
+			// so the image rows can re-place them cheaply by id. q=2 keeps
+			// the terminal from answering into the editor.
+			w.WriteString("\x1b_Ga=d,d=a,q=2\x1b\\")
 		}
 	}
 

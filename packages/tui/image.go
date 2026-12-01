@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"hash/crc32"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -59,7 +60,7 @@ func detectImageProtocolAuto() ImageProtocol {
 	// indicators from their host terminal without reliably rendering the
 	// corresponding image escapes. Default to the text fallback in these
 	// intermediaries. Users can still force a protocol via ZOT_INLINE_IMAGES.
-	if strings.EqualFold(termProgram, "vscode") || os.Getenv("HERDR_ENV") != "" {
+	if strings.EqualFold(termProgram, "vscode") || inHerdrPane() {
 		return ImageProtocolNone
 	}
 
@@ -87,6 +88,14 @@ func detectImageProtocolAuto() ImageProtocol {
 	return ImageProtocolNone
 }
 
+// inHerdrPane reports whether zot runs inside a herdr-core pane. herdr
+// advertises TERM_PROGRAM=ghostty to its panes but does not reliably paint
+// graphics escapes, so sniffing TERM_PROGRAM alone enables them wrongly.
+// HERDR_ENV is kept for hosts that set it instead of the HC_* handles.
+func inHerdrPane() bool {
+	return os.Getenv("HC_TERMINAL_ID") != "" || os.Getenv("HERDR_ENV") != ""
+}
+
 // RenderInlineImage returns a terminal escape sequence that draws data
 // inline. If the protocol is None, returns "" so the caller can fall
 // back to a text placeholder.
@@ -95,6 +104,22 @@ func detectImageProtocolAuto() ImageProtocol {
 // protocols that honor it. 0 means "let the terminal decide".
 func RenderInlineImage(proto ImageProtocol, data []byte, mime string, maxCellsWide int) string {
 	return RenderInlineImageScaled(proto, data, mime, maxCellsWide, 0)
+}
+
+// RenderInlineImageOnce transmits data the first time and re-places it by id
+// afterwards, so a repaint costs a few dozen bytes instead of the payload.
+// seen must persist for the lifetime of the terminal. Non-kitty protocols and
+// a nil seen always render in full.
+func RenderInlineImageOnce(seen map[int]bool, proto ImageProtocol, data []byte, mime string, maxCellsWide, maxCellsHigh int) string {
+	if proto != ImageProtocolKitty || seen == nil {
+		return RenderInlineImageScaled(proto, data, mime, maxCellsWide, maxCellsHigh)
+	}
+	id := kittyImageID(kittyEnsurePNG(data))
+	if seen[id] {
+		return kittyPlacement(data, maxCellsWide, maxCellsHigh)
+	}
+	seen[id] = true
+	return RenderInlineImageScaled(proto, data, mime, maxCellsWide, maxCellsHigh)
 }
 
 // RenderInlineImageScaled renders an image with both width and height
@@ -155,6 +180,47 @@ func kittyEnsurePNG(data []byte) []byte {
 	return buf.Bytes()
 }
 
+// kittyImageID derives a stable id for an image so a repaint can re-place it
+// by id instead of retransmitting the payload.
+func kittyImageID(pngData []byte) int {
+	id := int(crc32.ChecksumIEEE(pngData)) & 0x7fffffff
+	if id == 0 {
+		id = 1
+	}
+	return id
+}
+
+// kittyGeometry returns the c=/r= placement control for data. Exactly one is
+// set so the terminal preserves the aspect ratio.
+func kittyGeometry(data []byte, maxCellsWide, maxCellsHigh int) string {
+	switch {
+	case maxCellsWide > 0 && maxCellsHigh > 0:
+		if pxW, pxH := ImageDimensions(data); pxW > 0 && pxH > 0 {
+			// rows that the native width would produce at maxCellsWide.
+			// Round up so we don't under-reserve and let following text
+			// paint over the image on terminals whose cell metrics differ.
+			nativeRows := int(math.Ceil(float64(pxH) * float64(maxCellsWide) / float64(pxW) / CellAspectRatio()))
+			if nativeRows > maxCellsHigh {
+				return fmt.Sprintf(",r=%d", maxCellsHigh)
+			}
+		}
+		return fmt.Sprintf(",c=%d", maxCellsWide)
+	case maxCellsWide > 0:
+		return fmt.Sprintf(",c=%d", maxCellsWide)
+	case maxCellsHigh > 0:
+		return fmt.Sprintf(",r=%d", maxCellsHigh)
+	}
+	return ""
+}
+
+// kittyPlacement re-places an image the terminal already holds. This is a few
+// dozen bytes instead of the whole base64 payload, which is what keeps a
+// repaint of a frame that still contains an image cheap.
+func kittyPlacement(data []byte, maxCellsWide, maxCellsHigh int) string {
+	data = kittyEnsurePNG(data)
+	return fmt.Sprintf("\x1b_Ga=p,q=2,i=%d%s\x1b\\", kittyImageID(data), kittyGeometry(data, maxCellsWide, maxCellsHigh))
+}
+
 // renderKitty builds a Kitty graphics protocol sequence. Supports chunked
 // data via the "m" continuation flag; chunk size is 4096 to stay under
 // terminal escape-buffer limits.
@@ -176,35 +242,14 @@ func renderKitty(data []byte, maxCellsWide, maxCellsHigh int) string {
 	const chunk = 4096
 	var sb strings.Builder
 
-	// Pick the most constraining dimension and use only it. Kitty
-	// preserves aspect ratio when exactly one of c/r is provided.
-	//
 	// C=1 tells kitty/ghostty to not move the cursor after rendering
 	// the image. We need that so the caller can pad with spaces and
 	// draw the box's closing │ at a fixed terminal column without
 	// having to know how many cells the image actually occupied (the
 	// rendered width depends on the terminal's cell aspect ratio,
-	// which differs across fonts/terminals).
-	hdr := "a=T,f=100,C=1"
-	if maxCellsWide > 0 && maxCellsHigh > 0 {
-		if pxW, pxH := ImageDimensions(data); pxW > 0 && pxH > 0 {
-			// rows that the native width would produce at maxCellsWide.
-			// Round up so we don't under-reserve and let following text
-			// paint over the image on terminals whose cell metrics differ.
-			nativeRows := int(math.Ceil(float64(pxH) * float64(maxCellsWide) / float64(pxW) / CellAspectRatio()))
-			if nativeRows > maxCellsHigh {
-				hdr += fmt.Sprintf(",r=%d", maxCellsHigh)
-			} else {
-				hdr += fmt.Sprintf(",c=%d", maxCellsWide)
-			}
-		} else {
-			hdr += fmt.Sprintf(",c=%d", maxCellsWide)
-		}
-	} else if maxCellsWide > 0 {
-		hdr += fmt.Sprintf(",c=%d", maxCellsWide)
-	} else if maxCellsHigh > 0 {
-		hdr += fmt.Sprintf(",r=%d", maxCellsHigh)
-	}
+	// which differs across fonts/terminals). The id lets later frames
+	// re-place this image instead of resending it.
+	hdr := fmt.Sprintf("a=T,f=100,C=1,q=2,i=%d%s", kittyImageID(data), kittyGeometry(data, maxCellsWide, maxCellsHigh))
 
 	for i := 0; i < len(b64); i += chunk {
 		end := i + chunk

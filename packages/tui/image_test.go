@@ -126,14 +126,76 @@ func TestDetectImageProtocolPlaceholderAndIntermediaries(t *testing.T) {
 		t.Fatalf("vscode auto protocol = %v, want none", got)
 	}
 
+	// A real herdr-core pane sets TERM_PROGRAM=ghostty and HC_TERMINAL_ID,
+	// and never HERDR_ENV. It must not inherit ghostty's kitty graphics.
 	t.Setenv("TERM_PROGRAM", "ghostty")
+	t.Setenv("KITTY_WINDOW_ID", "")
+	t.Setenv("HC_TERMINAL_ID", "t10c")
+	if got := DetectImageProtocol(); got != ImageProtocolNone {
+		t.Fatalf("herdr auto protocol = %v, want none", got)
+	}
+
+	t.Setenv("HC_TERMINAL_ID", "")
 	t.Setenv("HERDR_ENV", "1")
 	if got := DetectImageProtocol(); got != ImageProtocolNone {
 		t.Fatalf("Herdr auto protocol = %v, want none", got)
 	}
 
+	t.Setenv("HERDR_ENV", "")
+	t.Setenv("ZOT_INLINE_IMAGES", "")
+
+	// A real ghostty (no herdr handles) keeps kitty graphics.
+	t.Setenv("TERM_PROGRAM", "ghostty")
+	if got := DetectImageProtocol(); got != ImageProtocolKitty {
+		t.Fatalf("plain ghostty protocol = %v, want kitty", got)
+	}
+
 	t.Setenv("ZOT_INLINE_IMAGES", "kitty")
 	if got := DetectImageProtocol(); got != ImageProtocolKitty {
 		t.Fatalf("forced kitty protocol = %v, want kitty", got)
+	}
+}
+
+// Repainting a frame that still holds an image must not resend the payload:
+// the second render is a placement-only command for the same id, which is what
+// keeps full-repaint frames cheap enough not to flash and crawl.
+func TestRenderInlineImageOnceCollapsesToPlacement(t *testing.T) {
+	data := testPNG(t, 60, 40)
+	seen := map[int]bool{}
+
+	first := RenderInlineImageOnce(seen, ImageProtocolKitty, data, "image/png", 20, 10)
+	if !strings.Contains(first, "a=T") || !strings.Contains(first, ";") {
+		t.Fatalf("first render should transmit the payload: %q", first[:min(40, len(first))])
+	}
+
+	second := RenderInlineImageOnce(seen, ImageProtocolKitty, data, "image/png", 20, 10)
+	if !strings.HasPrefix(second, "\x1b_Ga=p,q=2,i=") {
+		t.Fatalf("second render is not a placement: %q", second)
+	}
+	if len(second) > 64 {
+		t.Fatalf("placement is %d bytes, want a few dozen", len(second))
+	}
+	if !strings.Contains(second, ",c=20") {
+		t.Fatalf("placement lost the geometry: %q", second)
+	}
+
+	idRE := regexp.MustCompile(`i=(\d+)`)
+	firstID := idRE.FindStringSubmatch(first)
+	secondID := idRE.FindStringSubmatch(second)
+	if len(firstID) != 2 || len(secondID) != 2 || firstID[1] != secondID[1] {
+		t.Fatalf("placement id %v does not match transmission id %v", secondID, firstID)
+	}
+}
+
+func TestRenderInlineImageOnceWithoutKitty(t *testing.T) {
+	seen := map[int]bool{}
+	data := testPNG(t, 10, 10)
+	for i := 0; i < 2; i++ {
+		if got := RenderInlineImageOnce(seen, ImageProtocolNone, data, "image/png", 10, 5); got != "" {
+			t.Fatalf("protocol none rendered an escape: %q", got)
+		}
+	}
+	if len(seen) != 0 {
+		t.Fatalf("protocol none recorded ids: %v", seen)
 	}
 }

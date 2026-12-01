@@ -181,6 +181,8 @@ func (r *Reader) readEscape() (Key, error) {
 		return r.readCSI()
 	case ']':
 		return r.readOSC()
+	case '_':
+		return r.readAPC()
 	case 'O':
 		// SS3 sequences. Terminals in application cursor mode use these
 		// for arrows, while some terminals also use them for Home and End.
@@ -236,6 +238,26 @@ func (r *Reader) readEscapeNext(d time.Duration) (byte, bool, error) {
 		return 0, false, err
 	}
 	return b, true, nil
+}
+
+// readAPC consumes application-program replies so they cannot become editor
+// input. Kitty graphics answers every image command it is not told to keep
+// quiet about with APC "G...;OK", and those bytes arrive on stdin. Image
+// commands carry q=2 to suppress them; this is the fallback for terminals that
+// answer anyway.
+func (r *Reader) readAPC() (Key, error) {
+	escape := false
+	for n := 0; n < 4096; n++ {
+		b, have, err := r.readEscapeNext(50 * time.Millisecond)
+		if err != nil || !have {
+			return Key{Kind: KeyUnknown}, err
+		}
+		if escape && b == '\\' {
+			return Key{Kind: KeyUnknown}, nil
+		}
+		escape = b == 27
+	}
+	return Key{Kind: KeyUnknown}, nil
 }
 
 // readCSI parses a CSI sequence after ESC [.

@@ -103,7 +103,10 @@ var osUserHomeDir = os.UserHomeDir
 type View struct {
 	Theme      Theme
 	ImageProto ImageProtocol // how to render inline images in this terminal
-	Messages   []provider.Message
+	// uploadedImages records the kitty image ids already transmitted to this
+	// terminal so a repaint re-places them instead of resending the payload.
+	uploadedImages map[int]bool
+	Messages       []provider.Message
 	// toolPaths maps tool_use_id to the "path" argument of the call, if
 	// any, so tool_result rendering can pick the right syntax language.
 	// Rebuilt on each Build().
@@ -1980,7 +1983,10 @@ func (v *View) renderImageBlockSized(b provider.ImageBlock, width, maxRows int) 
 		if cells < 1 {
 			return []string{v.Theme.FG256(v.Theme.Muted, info)}
 		}
-		if seq := RenderInlineImageScaled(v.ImageProto, b.Data, b.MimeType, cells, maxRows); seq != "" {
+		if v.uploadedImages == nil {
+			v.uploadedImages = map[int]bool{}
+		}
+		if seq := RenderInlineImageOnce(v.uploadedImages, v.ImageProto, b.Data, b.MimeType, cells, maxRows); seq != "" {
 			rows, actualCells := InlineImageFootprint(b.Data, cells, maxRows)
 			if rows < 1 {
 				rows = 1
