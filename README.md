@@ -1431,6 +1431,8 @@ By default, zot asks the terminal for support and sends reports only after an ac
 
 Reporting is limited to the interactive client and work submitted there. It does not describe background agents or work submitted by other attached clients. Print, JSON, RPC, and bot modes do not emit these terminal sequences.
 
+In a Herdr pane, zot also names the terminal tab from the first prompt of a fresh session. A short model side request produces a two- or three-word task name, written as an OSC 2 title that Herdr shows as the tab label. The request goes through extension request transforms and never enters the transcript or session file. Resumed sessions and other terminals are left alone, and a failed title call is ignored.
+
 ## Inline images
 
 Pasted clipboard images show a thumbnail above the main chat editor before sending, and image attachments also appear as larger thumbnails in sent user messages, outside the text bubble background. Delete an image's `[clipboard image #N]` marker to remove it from the prompt and hide its preview. Previews are bounded to leave room for the editor and chat. If all attachments cannot fit, a count of hidden previews is shown. Dialogs hide editor previews.

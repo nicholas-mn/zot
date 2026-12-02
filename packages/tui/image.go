@@ -58,7 +58,7 @@ func detectImageProtocolAuto() ImageProtocol {
 
 	// herdr panes advertise TERM_PROGRAM=ghostty and paint kitty graphics
 	// through ghostty-vt, but set neither KITTY_WINDOW_ID nor a kitty TERM.
-	if inHerdrPane() {
+	if InHerdrPane() {
 		return ImageProtocolKitty
 	}
 
@@ -94,11 +94,11 @@ func detectImageProtocolAuto() ImageProtocol {
 	return ImageProtocolNone
 }
 
-// inHerdrPane reports whether zot runs inside a herdr-core pane. herdr
+// InHerdrPane reports whether zot runs inside a herdr-core pane. herdr
 // advertises TERM_PROGRAM=ghostty to its panes without the kitty env markers,
 // so it needs its own detection. HERDR_ENV is kept for hosts that set it
 // instead of the HC_* handles.
-func inHerdrPane() bool {
+func InHerdrPane() bool {
 	return os.Getenv("HC_TERMINAL_ID") != "" || os.Getenv("HERDR_ENV") != ""
 }
 

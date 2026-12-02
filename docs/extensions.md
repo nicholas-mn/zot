@@ -546,8 +546,9 @@ Hosts predating required transforms may still fail open and are not supported.
 
 Transforms run once per core `Client.Stream` invocation, including each core
 retry, every tool-loop turn, side compaction, in-place compaction and its
-context-overflow fallback. `purpose` is `chat`, `compaction_side` or
-`compaction_in_place`. Provider-internal HTTP retries reuse the transformed
+context-overflow fallback. `purpose` is `chat`, `compaction_side`,
+`compaction_in_place` or `title`. The `title` request names a fresh session for
+the Herdr tab title. Provider-internal HTTP retries reuse the transformed
 payload without invoking the hook again. Transform failures do not trigger
 provider retries or compaction fallback.
 

@@ -6591,6 +6591,7 @@ func (i *Interactive) startTurnRun(parent context.Context, prompt string, images
 	// Reset before pre-turn compaction, but not when resuming its pending
 	// request or recovering the same input after context overflow.
 	if newInput {
+		i.maybeTabTitleLocked(prompt)
 		i.resetCompactionCountsLocked()
 		i.awaitingInitialUserMessage = true
 	}
